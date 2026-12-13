@@ -262,68 +262,14 @@ extension StatusItemController {
             selectedProvider: selectedProvider,
             descriptor: descriptor)
 
-        let hasTokenSwitcher = menu.items.contains { $0.view is TokenAccountSwitcherView }
-        let hasCodexSwitcher = menu.items.contains { $0.view is CodexAccountSwitcherView }
         let switcherView = menu.items.first?.view as? ProviderSwitcherView
         let switcherProvidersMatch = switcherView?.providerIDs == switcherProviderIDs
         let switcherUsageBarsShowUsedMatch = self.settings.usageBarsShowUsed == self.lastSwitcherUsageBarsShowUsed
-        let switcherSelectionMatches = switcherSelection == self.lastMergedSwitcherSelection
         let switcherOverviewAvailabilityMatches = includesOverview == self.lastSwitcherIncludesOverview
         let menuLocalizationMatches = self.menuLocalizationSignature() == self.lastMenuLocalizationSignature
-        let tokenSwitcherCompatible = tokenAccountDisplay == self.lastTokenAccountMenuDisplay &&
-            ((tokenAccountDisplay?.showSwitcher == true && hasTokenSwitcher) ||
-                (tokenAccountDisplay?.showSwitcher != true && !hasTokenSwitcher))
-        let codexSwitcherCompatible = codexAccountDisplay == self.lastCodexAccountMenuDisplay &&
-            ((codexAccountDisplay?.showSwitcher == true && hasCodexSwitcher) ||
-                (codexAccountDisplay?.showSwitcher != true && !hasCodexSwitcher))
-        let reusableRowWidthsMatch = self.reusableFixedWidthRows(in: menu).allSatisfy { item in
-            guard let view = item.view else { return false }
-            return abs(view.frame.width - menuWidth) <= 0.5
-        }
         let providerSwitcherWidthMatches = switcherView.map { view in
             abs(view.frame.width - menuWidth) <= 0.5
         } ?? false
-        let canSmartUpdate = self.shouldMergeIcons &&
-            switcherProviderIDs.count > 1 &&
-            !isOverviewSelected &&
-            switcherProvidersMatch &&
-            switcherUsageBarsShowUsedMatch &&
-            switcherSelectionMatches &&
-            switcherOverviewAvailabilityMatches &&
-            menuLocalizationMatches &&
-            tokenSwitcherCompatible &&
-            codexSwitcherCompatible &&
-            reusableRowWidthsMatch &&
-            !menu.items.isEmpty &&
-            menu.items.first?.view is ProviderSwitcherView
-
-        #if DEBUG
-        if self.openMenus[ObjectIdentifier(menu)] != nil {
-            self.menuLogger.debug(
-                "populateMenu(open): provider=\(String(describing: provider)) " +
-                    "display=\(enabledProviders.map(\.rawValue)) " +
-                    "available=\(self.store.enabledProviders().map(\.rawValue)) " +
-                    "selection=\(String(describing: switcherSelection)) " +
-                    "last=\(String(describing: self.lastMergedSwitcherSelection)) " +
-                    "smart=\(canSmartUpdate)")
-        }
-        #endif
-
-        if canSmartUpdate {
-            self.updateMenuContentPreservingSwitcher(
-                menu,
-                context: MenuUpdateContext(
-                    provider: selectedProvider,
-                    currentProvider: currentProvider,
-                    switcherSelection: switcherSelection ?? .provider(currentProvider.instanceID),
-                    menuWidth: menuWidth,
-                    codexAccountDisplay: codexAccountDisplay,
-                    tokenAccountDisplay: tokenAccountDisplay,
-                    openAIContext: openAIContext,
-                    descriptor: descriptor))
-            return
-        }
-
         let canPreserveProviderSwitcher = self.shouldMergeIcons &&
             switcherProviderIDs.count > 1 &&
             switcherProvidersMatch &&
@@ -376,28 +322,6 @@ extension StatusItemController {
                 tokenAccountDisplay: tokenAccountDisplay,
                 openAIContext: openAIContext,
                 descriptor: descriptor))
-    }
-
-    private func reusableFixedWidthRows(in menu: NSMenu) -> [NSMenuItem] {
-        guard !menu.items.isEmpty else { return [] }
-
-        var reusableRows: [NSMenuItem] = []
-        var index = self.providerSwitcherContentStartIndex(in: menu)
-        if index > 0 {
-            reusableRows.append(menu.items[0])
-        }
-        if menu.items.count > index,
-           menu.items[index].view is CodexAccountSwitcherView
-        {
-            reusableRows.append(menu.items[index])
-            index += 2
-        }
-        if menu.items.count > index,
-           menu.items[index].view is TokenAccountSwitcherView
-        {
-            reusableRows.append(menu.items[index])
-        }
-        return reusableRows
     }
 
     private func rebuildMenuContent(
@@ -645,6 +569,14 @@ extension StatusItemController {
             menu.addItem(item)
         }
         return true
+    }
+
+    func shouldRefreshCodexOverviewAccounts(isGlobalRefresh: Bool) -> Bool {
+        guard isGlobalRefresh, self.shouldMergeIcons, self.settings.mergedOverviewAllAccounts else { return false }
+        let providers = self.store.enabledFirstPartyProvidersForDisplay()
+        // Provider-specific by design: only Codex expands its Overview refresh beyond the account-tab layout.
+        return self.includesOverviewTab(enabledProviders: providers) &&
+            self.visibleOverviewProviderIDs(enabledProviders: providers).contains(.codex)
     }
 
     func overviewProviderScopes(
@@ -1033,7 +965,6 @@ extension StatusItemController {
                     case let .provider(provider):
                         self.lastMenuProvider = provider
                     }
-                    self.lastMergedSwitcherSelection = selection
                     self.refreshProviderSelectionDependentUI(deferRendering: true)
                 }
                 self.requestProviderSwitcherMenuRebuild(menu, provider: provider)
@@ -1215,6 +1146,7 @@ extension StatusItemController {
                 return
             }
             self.deferredMenuInteractionRefreshProviders.formUnion(retryInstanceIDs)
+            let includeOverviewAccounts = self.shouldRefreshCodexOverviewAccounts(isGlobalRefresh: refreshAllOnOpen)
             await ProviderInteractionContext.$current.withValue(.background) {
                 if plan.scheduling == .concurrent {
                     // Refresh concurrently so one slow provider doesn't delay the rest, mirroring the
@@ -1223,14 +1155,18 @@ extension StatusItemController {
                     await withTaskGroup(of: Void.self) { group in
                         for provider in retryProviders {
                             group.addTask {
-                                await self.store.refreshProvider(provider, coalesceIfRefreshing: true)
+                                await self.store.refreshProviderIncludingOverviewAccounts(
+                                    provider,
+                                    coalesceIfRefreshing: true,
+                                    includeOverviewAccounts: includeOverviewAccounts)
                             }
                         }
                     }
                 } else {
                     for provider in retryProviders {
                         guard !Task.isCancelled else { return }
-                        await self.store.refreshProvider(provider, coalesceIfRefreshing: true)
+                        await self.store.refreshProviderIncludingOverviewAccounts(
+                            provider, coalesceIfRefreshing: true, includeOverviewAccounts: includeOverviewAccounts)
                     }
                 }
             }

@@ -105,8 +105,6 @@ extension CodexBarCLI {
                 continue
             }
             do {
-                // Claude/Codex cost comes from local logs; Cursor cost is fetched from its
-                // cookie-authenticated dashboard API via the shared session resolution.
                 let snapshot = try await fetcher.loadTokenSnapshot(
                     provider: provider,
                     antigravityAdditionalProfileHomes:
@@ -204,7 +202,9 @@ extension CodexBarCLI {
         // Other providers keep the cost shape and render their unknown values as dashes.
         let costIsEntirelyUnknown = provider == .antigravity
             && (snapshot.last30DaysCostUSD == nil || (snapshot.daily.isEmpty && snapshot.last30DaysCostUSD == 0))
-        if descriptor.tokenCost.presentation == .tokensOnly || costIsEntirelyUnknown {
+        let tokensOnly = descriptor.tokenCost.presentation
+            .showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
+        if tokensOnly || costIsEntirelyUnknown {
             return Self.renderLocalTokenHistoryText(name: name, snapshot: snapshot, useColor: useColor)
         }
         // Provider-specific by design: Codex cost is explicitly an API-equivalent local-session estimate.
@@ -254,12 +254,18 @@ extension CodexBarCLI {
             let amount = UsageFormatter.currencyString($0, currencyCode: snapshot.currencyCode)
             return "Grok Build-metered: \(amount) (\(historyLabel.lowercased()))"
         }
+        let grokBotLine: String? = snapshot.cursorGrokBot.map { spend in
+            let amount = UsageFormatter.currencyString(spend.chargedUSD, currencyCode: snapshot.currencyCode)
+            let noun = spend.requests == 1 ? "request" : "requests"
+            return "Grok Bot: \(amount) charged · \(spend.requests) \(noun) (\(historyLabel.lowercased()))"
+        }
 
         var lines: [String?] = [
             header,
             todayLine + (todayIncomplete > 0 ? " · Incomplete" : ""),
             monthLine + (incomplete > 0 ? " · Incomplete" : ""),
             meteredLine,
+            grokBotLine,
         ]
         lines.append(contentsOf: notices)
         lines.append(historyNotice)
@@ -270,7 +276,7 @@ extension CodexBarCLI {
                 calendar: calendar,
                 useColor: useColor))
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.compactMap(\.self).joined(separator: "\n")
     }
 
@@ -493,7 +499,7 @@ extension CodexBarCLI {
         var lines = [header, "Projects (\(historyLabel)):"]
         guard !snapshot.projects.isEmpty else {
             lines.append("—")
-            lines.append(Self.costEstimateHint(provider: provider))
+            lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
             return lines.joined(separator: "\n")
         }
         for project in snapshot.projects {
@@ -519,7 +525,7 @@ extension CodexBarCLI {
                 }
             }
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.joined(separator: "\n")
     }
 
@@ -538,7 +544,7 @@ extension CodexBarCLI {
             if !historyIncomplete {
                 lines.append("—")
             }
-            lines.append(Self.costEstimateHint(provider: provider))
+            lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
             return lines.joined(separator: "\n")
         }
         for session in snapshot.sessions {
@@ -555,7 +561,7 @@ extension CodexBarCLI {
             let modelLabel = Self.sessionModelLabel(session.modelBreakdowns.map(\.modelName))
             lines.append("\(modelLabel) · \(Self.sessionTimestampString(session.lastActivity))")
         }
-        lines.append(Self.costEstimateHint(provider: provider))
+        lines.append(Self.costEstimateHint(provider: provider, snapshot: snapshot))
         return lines.joined(separator: "\n")
     }
 
@@ -585,8 +591,11 @@ extension CodexBarCLI {
         return formatter.string(from: date)
     }
 
-    private static func costEstimateHint(provider: UsageProvider) -> String {
-        provider == .codex
+    private static func costEstimateHint(provider: UsageProvider, snapshot: CostUsageTokenSnapshot) -> String {
+        if snapshot.isFromTokscaleCache {
+            return "From the local Tokscale cache. API-rate estimates may differ from your invoice."
+        }
+        return provider == .codex
             ? "Not a subscription bill or plan value · local usage × public API prices"
             : UsageFormatter.costEstimateHint(provider: provider)
     }
@@ -719,8 +728,8 @@ extension CodexBarCLI {
 
         return CostPayload(
             provider: provider.rawValue,
-            // Provider-specific by design: Cursor cost comes from its authenticated dashboard, not local logs.
-            source: provider == .cursor ? "web" : "local",
+            // Provider-specific by design: Cursor defaults to web unless Tokscale supplied the history.
+            source: provider == .cursor && snapshot?.isFromTokscaleCache != true ? "web" : "local",
             updatedAt: snapshot?.updatedAt ?? (error == nil ? nil : Date()),
             currencyCode: snapshot?.currencyCode,
             sessionTokens: snapshot?.sessionTokens,
@@ -730,10 +739,12 @@ extension CodexBarCLI {
             last30DaysTokens: last30Days?.tokens,
             last30DaysCostUSD: last30Days?.costUSD,
             meteredCostUSD: snapshot?.meteredCostUSD,
+            cursorGrokBot: snapshot?.cursorGrokBot,
             daily: daily,
             projects: projects,
             totals: snapshot.flatMap { Self.costTotals($0, calendar: calendar) },
-            provenance: summary?.provenance.rawValue,
+            provenance: snapshot?.cursorGrokBot == nil
+                ? summary?.provenance.rawValue : snapshot?.costProvenance.rawValue,
             coverage: summary?.coverage,
             error: error.map { Self.makeErrorPayload($0) },
             incompleteRequestCount: snapshot
@@ -1029,6 +1040,7 @@ struct CostPayload: Encodable, Sendable {
     let last30DaysTokens: Int?
     let last30DaysCostUSD: Double?
     let meteredCostUSD: Double?
+    let cursorGrokBot: CursorGrokBotSpend?
     let daily: [CostDailyEntryPayload]
     let projects: [CostProjectPayload]
     let totals: CostTotalsPayload?
@@ -1050,6 +1062,7 @@ struct CostPayload: Encodable, Sendable {
         last30DaysTokens: Int?,
         last30DaysCostUSD: Double?,
         meteredCostUSD: Double? = nil,
+        cursorGrokBot: CursorGrokBotSpend? = nil,
         daily: [CostDailyEntryPayload],
         projects: [CostProjectPayload] = [],
         totals: CostTotalsPayload?,
@@ -1074,6 +1087,7 @@ struct CostPayload: Encodable, Sendable {
         self.last30DaysTokens = last30DaysTokens
         self.last30DaysCostUSD = last30DaysCostUSD
         self.meteredCostUSD = meteredCostUSD
+        self.cursorGrokBot = cursorGrokBot
         self.daily = daily
         self.projects = projects
         self.totals = totals

@@ -169,14 +169,10 @@ extension SpendDashboardModel {
         }
     }
 
-    /// Provider-specific by design: only Antigravity prices an entire local history through a
-    /// catalog that may not know some of its recorded routing variants; other list-price providers
-    /// keep their own retention rules so this cannot widen their breakdowns.
-    /// Antigravity can have a valid aggregate estimate while individual model aliases are
-    /// not present in the pricing catalog. Keep those named token rows visible instead of
-    /// dropping the entire provider breakdown.
+    /// Antigravity and Muse can report a priced subtotal alongside named models with token counts only.
     static func canRetainPartialEstimatedModelHistory(_ summary: InputSummary) -> Bool {
-        guard summary.input.provider == .antigravity,
+        // Provider-specific by design: these readers keep named unpriced token rows beside a priced subtotal.
+        guard summary.input.provider == .antigravity || summary.input.provider == .muse,
               summary.input.snapshot.costProvenance == .listPriceEstimate
         else { return false }
         return summary.entries.allSatisfy { windowEntry in
@@ -293,6 +289,27 @@ extension SpendDashboardModel {
         }
     }
 
+    /// A finished native Codex read whose only gap is a fork with a confirmed missing parent.
+    static func hasSettledCodexForkGap(_ input: ProviderInput) -> Bool {
+        input.provider == .codex && input.sourceKind == .native && input.snapshot.hasSettledMissingParentGap
+    }
+
+    /// A settled missing parent can contribute a coverage marker without any measured usage.
+    static func isUnmeteredCodexForkDay(_ entry: CostUsageDailyReport.Entry, input: ProviderInput) -> Bool {
+        guard input.provider == .codex, input.sourceKind == .native, input.snapshot.historyScanIsPartial,
+              (entry.unmeteredRequestCount ?? 0) > 0,
+              entry.totalTokens == nil, entry.costUSD == nil, entry.requestCount == nil,
+              entry.modelsUsed?.isEmpty != false, entry.modelBreakdowns?.isEmpty != false
+        else { return false }
+        return [
+            entry.inputTokens,
+            entry.outputTokens,
+            entry.cacheReadTokens,
+            entry.cacheCreationTokens,
+            entry.reasoningTokens,
+        ].allSatisfy { $0 == nil }
+    }
+
     private static func hasCompleteModelCostCoverage(_ entry: CostUsageDailyReport.Entry) -> Bool {
         guard entry.incompleteRequestCount == 0 else { return false }
         var totalCost = 0.0
@@ -346,5 +363,35 @@ extension SpendDashboardModel {
             return totalTokens <= entryTokens
         }
         return entryTokens == totalTokens
+    }
+}
+
+extension SpendDashboardModel.CurrencyGroup {
+    var incompleteRequestCount: Int {
+        CostUsageIncompleteRequests.sum(self.providers.map(\.incompleteRequestCount))
+    }
+
+    var pricedProviderCount: Int {
+        self.providers.count { $0.totalCost != nil }
+    }
+
+    var hasPartialCost: Bool {
+        if self.incompleteRequestCount > 0 { return true }
+        if self.providers.contains(where: \.costIsLowerBound) { return true }
+        let values = self.providers.map(\.totalCost)
+        return values.contains { $0 != nil } && values.contains { $0 == nil }
+    }
+
+    var hasPartialTokens: Bool {
+        if self.incompleteRequestCount > 0 { return true }
+        if self.providers.contains(where: \.tokensAreLowerBound) { return true }
+        let values = self.providers.map(\.totalTokens)
+        return values.contains { $0 != nil } && values.contains { $0 == nil }
+    }
+
+    /// Distinguishes "one subscription of several has no price" from "this subscription's own spend
+    /// is a floor", so the caption never reports `1 of 1 subscriptions have spend`.
+    var hasUnpricedProviders: Bool {
+        self.pricedProviderCount < self.providers.count
     }
 }

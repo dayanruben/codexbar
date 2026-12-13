@@ -106,6 +106,9 @@ The API plugin needs no browser access; the existing console and local sources r
 [Tripo](tripo.md) reads available and reserved API credits with one fixed-origin bearer request. It keeps credits
 as credits, without inferred quota windows or dollar conversions.
 
+[Meshy](meshy.md) reads spendable account or shared team credits with one fixed-origin bearer request.
+It displays the total balance without inferring a quota or reset.
+
 [TrustedRouter](trustedrouter.md) reads the current API key's microdollar limit and spend with one fixed-origin
 bearer request. Remaining is the API's reservation-aware amount, without inferred reset dates.
 
@@ -430,9 +433,10 @@ CodexBar. JavaScriptCore has no public interrupt API, so a timed-out rollback-en
 abandoned evaluation thread can remain alive until process exit.
 
 QuickJS worker jobs drain autoreleased host objects when they finish, preventing refresh temporaries from building up
-across a plugin's lifetime. JavaScriptCore registration and completed-fetch callbacks do not keep retired runtimes or
-contexts alive. Completed-fetch watchdogs copy the timeout value, allowing retired runtimes to be released
-as soon as the fetch finishes.
+across a plugin's lifetime. After each fetch, QuickJS collects unreachable JavaScript cycles before its worker goes idle;
+live globals and `ctx.cache` values remain available for the next fetch. JavaScriptCore registration and completed-fetch
+callbacks do not keep retired runtimes or contexts alive. Completed-fetch watchdogs copy the timeout value, allowing
+retired runtimes to be released as soon as the fetch finishes.
 
 ## Snapshot result
 
@@ -515,6 +519,12 @@ provider images (or manifest fallback), without new timers, status items or netw
 Plugin cards show `resetsAt` using the app's countdown or absolute-time preference. When no usable timestamp is
 available, `resetDescription` supplies the reset text through the same formatter as built-in providers. A refresh
 failure appears alongside the last successful usage until a subsequent refresh succeeds.
+
+Primary, secondary, and tertiary bars derive a pace marker from an explicit `windowMinutes` and an active `resetsAt`.
+The existing **Show pace** preference controls it. The marker follows the used/remaining display direction, while
+its colour compares consumed usage with expected consumption: green when at or below pace, red when ahead.
+On-track or exhausted usage and windows without usable timing metadata have no marker. No additional plugin field is
+needed; detail rows retain their separate consumed `progress`/`pace` contract below.
 
 Rate windows may include `quotaLimit` (a positive finite number) and `quotaUnit` (`credits`, `requests`, or an
 ISO currency code) alongside `usedPercent`. Built-in provider cards use these units for monthly daily targets;
@@ -622,6 +632,17 @@ After successfully compiling a new revision, CodexBar removes that file's supers
 runtimes keep their own source in memory and continue running. Transpile failures preserve the previous cache output
 and appear as that plugin's Settings error.
 
+## Rotate saved secrets
+
+Use `codexbar plugin secret set <plugin> <key> < secret-file` to rotate a declared `secure` setting, or
+`codexbar plugin secret unset <plugin> <key>` to remove it. Values are accepted only from piped stdin,
+never command arguments or interactive terminal input. Empty input is rejected; trailing line endings are removed.
+Both commands support `--json` without exposing the value and refuse unsupported config schema versions or ambiguous target-plugin records.
+They replace only a losslessly decoded plugin record, preserving every unrelated byte, including future fields and duplicate unrelated provider records. They use the app's private `config.json` store and
+reject concurrent config changes with `config changed, retry`. The app reloads on its next config-file event and
+rejects stale pending saves, including termination saves. Retry local edits after reloading a conflict.
+CLI environment overrides continue to take precedence over saved secrets.
+
 ## Install, approve, run, and delete
 
 1. Open **Settings → Plugins** and choose **Install…**, or copy one `.js`/`.ts` file into the providers directory.
@@ -655,7 +676,7 @@ error and can also be deleted.
 
 ## Security and limitations
 
-User plugins share one process-lifetime HTTP session with a stateless delegate. Each request has its own response
+User plugins share one process-lifetime base HTTP session with a stateless delegate. An explicit network proxy uses the shared routed-session factory with the same isolation. Each request has its own response
 buffer and byte limit; completion or cancellation removes its state. The session retains no plugin runtime or client.
 Cookies, caches, and credential storage remain disabled, redirects are refused, and both session timeouts remain 15 seconds.
 
@@ -858,3 +879,6 @@ because they lack read permission. Unavailable spend keeps its documented reason
 [Parallel](parallel.md) reads the prepaid credit balance through the shared cookie host with a session-cookie POST
 to the platform dashboard's internal balance endpoint. Parallel API keys cannot read the balance, and its Account API
 needs OAuth, so the provider is web-only. A changed response shape fails parsing instead of reporting zero.
+
+[Higgsfield](higgsfield.md) reads the selected workspace’s plan credits with one bearer GET. Its native adapter
+reads the existing Higgsfield CLI session and leaves sign-in, workspace selection and renewal to the CLI.

@@ -541,8 +541,8 @@ launch-count, isolation, and stale-artifact assertions remain independent of the
 Ordinary tests deny Codex credential-file access at the Codex-owned I/O boundaries, before reads,
 existence probes, or writes. Detection uses the actual process name/environment, independently of
 the credential environment under test. `HOME`, `CODEX_HOME`, `XDG_DATA_HOME`, and
-`CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS` do not authorize files. The disabled live-account test remains
-disabled; neither `LIVE_TEST` nor Keychain permission alone bypasses this boundary.
+`CODEXBAR_ALLOW_TEST_KEYCHAIN_ACCESS` do not authorize files. Neither live-test flags nor Keychain
+permission alone bypass this boundary.
 
 Use `CodexCredentialFileAccess.withFixtureScope(.init(files: [...], roots: [...]))` for an explicitly
 owned fixture. Synchronous and asynchronous forms restore the previous scope on return or throw.
@@ -801,6 +801,14 @@ alive until its output is observed; Darwin can discard unread output when the la
 The TTY runner retains its slave descriptor until it has harvested output after child exit, then closes it
 before checking EOF. The fast-exit regression waits for child exit before the first read, without a timed delay.
 Compare working directories after resolving symlinks.
+
+Synchronous version and shell fixtures inject the exit wait or polling clock. Advance a timeout only after
+fixture readiness; wait for captured output before exercising inherited-pipe draining. Publish descendant
+PID files atomically and keep helpers alive until signaled, so startup speed cannot select the result.
+The version coalescing fixture releases its probe after every competing caller reaches the pending result;
+these blocking fixtures use XCTest and dedicated threads, outside Swift's cooperative pool.
+CLI config command tests use an infinite subprocess deadline with a suite cancellation watchdog and the
+runner's process containment. Production command deadlines and termination grace periods stay unchanged.
 
 Detached SIGTERM-ignoring fixtures use `KiroProcessTestSupport` to watch the test process with kqueue
 `NOTE_EXIT`, with a 120-second backstop. Watch the test process rather than a short-lived fixture parent;

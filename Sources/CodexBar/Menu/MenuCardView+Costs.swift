@@ -215,12 +215,10 @@ extension UsageMenuCardView.Model {
         preferredCurrencyCode: String = "auto",
         calendar: Calendar = .current) -> TokenUsageSection?
     {
-        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost else {
-            return nil
-        }
-        guard enabled else { return nil }
-        guard let snapshot else { return nil }
-        let tokensOnly = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation == .tokensOnly
+        guard ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.supportsTokenCost, enabled,
+              let snapshot else { return nil }
+        let presentation = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.presentation
+        let tokensOnly = presentation.showsTokensOnly(hasEstimates: snapshot.last30DaysCostUSD != nil)
 
         let sessionCost = snapshot.sessionCostUSD.map {
             UsageFormatter.convertedCostString(
@@ -285,13 +283,23 @@ extension UsageMenuCardView.Model {
                 providerCurrency: snapshot.currencyCode)
             return String(format: L("Grok Build-metered: %@ (%@)"), amount, windowLabel.lowercased())
         }
+        let grokBotLine: String? = (tokensOnly ? nil : snapshot.cursorGrokBot).map { spend in
+            Self.cursorGrokBotLine(
+                spend: spend,
+                preferredCurrencyCode: preferredCurrencyCode,
+                providerCurrencyCode: snapshot.currencyCode,
+                windowLabel: windowLabel)
+        }
         let incompleteCount = CostUsageIncompleteRequests.sum(snapshot.daily.map(\.incompleteRequestCount))
         let todayIncompleteCount = snapshot.summary(forLastDays: 1, calendar: calendar).incompleteRequestCount
         let err = (error?.isEmpty ?? true) ? nil : error
+        let showsCoverage = tokensOnly || (presentation == .costWhenAvailable && snapshot.historyScanIsPartial)
+        let unpricedCount = snapshot.daily.reduce(0) { $0 + max(0, $1.unpricedRequestCount ?? 0) }
         let hints = [
-            Self.tokenUsageHint(provider: provider),
+            Self.tokenUsageHint(provider: provider, tokensOnly: tokensOnly),
             UsageFormatter.incompleteUsageNote(incompleteCount),
-            tokensOnly ? Self.tokenHistoryCoverageHint(snapshot) : nil,
+            showsCoverage ? Self.tokenHistoryCoverageHint(snapshot) : nil,
+            !tokensOnly ? UsageFormatter.unpricedUsageNote(unpricedCount) : nil,
         ]
             .compactMap(\.self)
         return TokenUsageSection(
@@ -299,7 +307,7 @@ extension UsageMenuCardView.Model {
             sessionLine: sessionLine + UsageFormatter.incompleteUsageSuffix(todayIncompleteCount),
             monthLine: monthLine + UsageFormatter.incompleteUsageSuffix(incompleteCount),
             meteredLine: meteredLine,
-            comparisonLines: comparisonPeriodsEnabled
+            comparisonLines: [grokBotLine].compactMap(\.self) + (comparisonPeriodsEnabled
                 ? snapshot.comparisonSummaries(calendar: calendar).map {
                     tokensOnly ? Self.tokenWindowLine(
                         label: Self.costHistoryWindowLabel(days: $0.days), tokens: $0.totalTokens) : Self
@@ -310,10 +318,26 @@ extension UsageMenuCardView.Model {
                                 providerCurrency: snapshot.currencyCode),
                             sourceCurrencyCode: snapshot.currencyCode)
                 }
-                : [],
+                : []),
             hintLine: hints.isEmpty ? nil : hints.joined(separator: "\n"),
             errorLine: err,
             errorCopyText: (error?.isEmpty ?? true) ? nil : error)
+    }
+
+    static func cursorGrokBotLine(
+        spend: CursorGrokBotSpend,
+        preferredCurrencyCode: String,
+        providerCurrencyCode: String?,
+        windowLabel: String) -> String
+    {
+        let amount = UsageFormatter.convertedCostString(
+            spend.chargedUSD,
+            preferredCurrency: preferredCurrencyCode,
+            providerCurrency: providerCurrencyCode)
+        let format = spend.requests == 1
+            ? L("Grok Bot: %@ charged · %d request (%@)")
+            : L("Grok Bot: %@ charged · %d requests (%@)")
+        return String(format: format, amount, spend.requests, windowLabel.lowercased())
     }
 
     static func costWindowLine(
@@ -337,8 +361,8 @@ extension UsageMenuCardView.Model {
             UsageFormatter.tokenCountString(totalTokens)) + suffix
     }
 
-    static func tokenUsageHint(provider: UsageProvider) -> String? {
-        let lines = Self.tokenUsageHintLines(provider: provider)
+    static func tokenUsageHint(provider: UsageProvider, tokensOnly: Bool = false) -> String? {
+        let lines = Self.tokenUsageHintLines(provider: provider, tokensOnly: tokensOnly)
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
 
@@ -359,8 +383,12 @@ extension UsageMenuCardView.Model {
             : L("Local token history is unavailable or incomplete.")
     }
 
-    static func tokenUsageHintLines(provider: UsageProvider) -> [String] {
-        ProviderDescriptorRegistry.descriptor(for: provider).tokenCost.menuHintLines.map { hint in
+    static func tokenUsageHintLines(provider: UsageProvider, tokensOnly: Bool = false) -> [String] {
+        let tokenCost = ProviderDescriptorRegistry.descriptor(for: provider).tokenCost
+        if tokensOnly, tokenCost.presentation == .costWhenAvailable {
+            return [L("Local token history · dollar costs unavailable")]
+        }
+        return tokenCost.menuHintLines.map { hint in
             switch hint {
             case let .localized(key): L(key)
             case .estimate: UsageFormatter.costEstimateHint(provider: provider)
@@ -703,5 +731,9 @@ extension UsageFormatter {
 
     static func incompleteUsageNote(_ count: Int) -> String? {
         count > 0 ? L("Excluded requests with missing final usage: %d", count) : nil
+    }
+
+    static func unpricedUsageNote(_ count: Int) -> String? {
+        count > 0 ? "\(L("Partial estimate")) · \(L("Unpriced")) \(count)" : nil
     }
 }

@@ -163,6 +163,7 @@ final class UsageStore {
     var tokenAccountLiveStateProviders: Set<ProviderInstanceID> = []
     var codexAccountSnapshots: [CodexAccountUsageSnapshot] = []
     var codexSettingsRefreshingAccountIDs: Set<String> = []
+    @ObservationIgnored var codexAccountRefreshBatch: CodexAccountRefreshBatch?
     var kiloScopeSnapshots: [KiloScopeSnapshot] = []
     var claudeSwapAccountSnapshots: [ProviderAccountUsageSnapshot] = []
     var claudeSwapLastRefreshAt: Date?
@@ -265,6 +266,7 @@ final class UsageStore {
     @ObservationIgnored var _test_codexResetCreditsFetcherOverride: CodexResetCreditsFetcher?
     @ObservationIgnored var _test_widgetSnapshotSaveOverride: (@MainActor (WidgetSnapshot) async -> Void)?
     @ObservationIgnored var _test_providerRefreshOverride: (@MainActor (UsageProvider) async -> Void)?
+    @ObservationIgnored var _test_claudeSwapAccountListDidLoad: (@MainActor () -> Void)?
     @ObservationIgnored var _test_providerFetchOutcomeOverride: (@MainActor (
         UsageProvider) async -> ProviderFetchOutcome)?
     #if DEBUG
@@ -755,6 +757,7 @@ final class UsageStore {
     @discardableResult
     func runRefresh(
         enrichmentMode: RefreshEnrichmentMode = .automatic,
+        includeOverviewAccounts: Bool = false,
         startupConnectivityRetryAttempt: Int?,
         coalesceProviderRefreshesOverride: Bool? = nil,
         waitForRefreshAvailability: Bool = false) async -> Bool
@@ -809,10 +812,16 @@ final class UsageStore {
                         continue
                     }
                     group.addTask {
-                        await self.refreshProvider(
-                            provider,
-                            coalesceIfRefreshing: coalesceProviderRefreshesOverride ??
-                                (ProviderInteractionContext.current == .background))
+                        let coalesce = coalesceProviderRefreshesOverride ??
+                            (ProviderInteractionContext.current == .background)
+                        if includeOverviewAccounts {
+                            await self.refreshProviderIncludingOverviewAccounts(
+                                provider,
+                                coalesceIfRefreshing: coalesce,
+                                includeOverviewAccounts: true)
+                        } else {
+                            await self.refreshProvider(provider, coalesceIfRefreshing: coalesce)
+                        }
                     }
                     if availableRefreshProviders.contains(provider.instanceID) {
                         group.addTask { await self.refreshProviderStatus(provider) }
@@ -1375,31 +1384,34 @@ extension UsageStore {
         // Provider-specific by design: only Claude's version probe is background-gated and needs recovery handling.
         let probesClaude = implementations.contains { $0.id == .claude }
         let browserDetection = self.browserDetection
+        let claudeVersionState = ProviderVersionDetector.claudeState
         self.versionDetectionTask = Task { @MainActor [weak self] in
             let detection = await Task.detached { () -> (
                 resolved: [UsageProvider: String],
                 claudeBinaryResolvable: Bool) in
-                var resolved: [UsageProvider: String] = [:]
-                await withTaskGroup(of: (UsageProvider, String?).self) { group in
-                    for implementation in implementations {
-                        let context = ProviderVersionContext(
-                            provider: implementation.id,
-                            browserDetection: browserDetection)
-                        group.addTask {
-                            await (implementation.id, implementation.detectVersion(context: context))
+                await ProviderVersionDetector.$claudeState.withValue(claudeVersionState) {
+                    var resolved: [UsageProvider: String] = [:]
+                    await withTaskGroup(of: (UsageProvider, String?).self) { group in
+                        for implementation in implementations {
+                            let context = ProviderVersionContext(
+                                provider: implementation.id,
+                                browserDetection: browserDetection)
+                            group.addTask {
+                                await (implementation.id, implementation.detectVersion(context: context))
+                            }
+                        }
+                        for await (provider, version) in group {
+                            guard let version, !version.isEmpty else { continue }
+                            resolved[provider] = version
                         }
                     }
-                    for await (provider, version) in group {
-                        guard let version, !version.isEmpty else { continue }
-                        resolved[provider] = version
-                    }
+                    // Provider-specific by design: disabled providers must not be probed (#2267), so the
+                    // Claude binary resolves only when Claude was in this run and its probe returned nil.
+                    let claudeBinaryResolvable = probesClaude
+                        && resolved[.claude] == nil
+                        && ProviderVersionDetector.claudeBinaryResolvable()
+                    return (resolved, claudeBinaryResolvable)
                 }
-                // Provider-specific by design: disabled providers must not be probed (#2267), so the
-                // Claude binary resolves only when Claude was in this run and its probe returned nil.
-                let claudeBinaryResolvable = probesClaude
-                    && resolved[.claude] == nil
-                    && ProviderVersionDetector.claudeBinaryResolvable()
-                return (resolved, claudeBinaryResolvable)
             }.value
             guard let self else { return }
             let resolved = detection.resolved

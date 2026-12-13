@@ -22,6 +22,14 @@ On macOS, fresh installs use `/Applications/Grok Build.app`; apps updated in pla
 [Grok Build's deployment guide](https://docs.grok.com/build/agents-window/enterprise/deployment-patterns).
 References to Cursor.app local authentication below describe the shared local data, not a required bundle path.
 
+The opt-in cost summary also shows Grok Bot charged spend and request counts from the existing
+`/api/dashboard/get-filtered-usage-events` response (or the local Tokscale JSON cache). Grok Bot events do not
+need token counts: included requests remain visible at $0.00, and no token usage or API-rate price is invented.
+This breakdown is already included in Cursor-metered spend when that total is available; do not add the two.
+If any Grok Bot event omits its charged amount, the breakdown is unavailable. An independently known Grok Bot
+breakdown remains visible when another event leaves the overall metered total unknown. CLI JSON exposes it as
+`cursorGrokBot: {chargedUSD, requests}`.
+
 The opt-in **Frontmost provider app** merged-icon source recognizes either app through that production bundle identifier when Grok Build is enabled. It changes only the collapsed icon, preserving menu and account selection.
 
 Cursor can reuse Cursor.app's local session or a cursor.com browser session. On macOS, automatic mode prefers a usable
@@ -213,6 +221,11 @@ API-list-price estimates are not estimates of actual Cursor charges: they do not
 Caching: automatic cost refreshes follow the app's token-cost cadence, with a minimum interval of 15 minutes (30 minutes in Low Power Mode). Snapshots are scoped to the history window, cookie source, and resolved account (manual-cookie hash or auto-mode account fingerprint), so switching accounts or pasting a new cookie invalidates them immediately.
 
 An HTTP 403 from the cost endpoint records a failed cost source with an in-memory retry time at least six hours later, even when no cost snapshot is available. It does not invalidate the working quota session. Automatic mode retains the local cache fallback; Manual mode surfaces the selected credential failure because local cache metadata cannot establish the selected credential identity. Manual and menu-open refreshes bypass the cooldown, and a changed account, credential source, history window, timezone, or provider configuration permits a new attempt. Timed-out cost scans keep their normal cooldown without a snapshot; transient failures retain their normal retry behavior. Restarting the app clears this in-memory cooldown.
+
+For successful Grok Build results, `codexbar cost --format json` and `/cost` report `source: "web"` when the dashboard
+responds successfully, even with no events. If Auto mode falls back to Tokscale, they report `source: "local"` and
+the CLI text identifies the cache. Local history can include usage from other machines and does not establish the
+active account's identity.
 
 The local fallback first reads Tokscale's canonical `usage.json` on macOS. It supports object and positional event rows,
 Unix-millisecond and ISO-8601 timestamps, and numeric strings. Repeated snapshots of the same `usageEventId` count once,
