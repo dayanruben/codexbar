@@ -136,6 +136,7 @@ struct ProviderArchitectureGatekeeperTests {
             .jetbrains: "JetBrains",
             .moonshot: "Moonshot",
             .nous: "Nous",
+            .googleaiultra: "AI Ultra",
         ]
         for descriptor in ProviderDescriptorRegistry.all {
             let expected = overrides[descriptor.id] ?? descriptor.metadata.displayName
@@ -156,9 +157,9 @@ struct ProviderArchitectureGatekeeperTests {
             Self.hash(descriptor.branding.burnDownWidgetColor, into: &burnDownFingerprint)
         }
 
-        // Higgsfield extends the audited palette without changing existing provider colors.
-        #expect(widgetFingerprint == 14_146_744_489_085_393_379)
-        #expect(burnDownFingerprint == 4_629_965_790_757_782_061)
+        // Higgsfield and Google AI Ultra extend the audited palette without changing existing provider colors.
+        #expect(widgetFingerprint == 10_699_652_111_102_531_234)
+        #expect(burnDownFingerprint == 17_470_765_375_180_903_474)
     }
 
     @Test
@@ -1823,17 +1824,10 @@ struct ProviderArchitectureGatekeeperTests {
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuCardView.swift",
             anchor: "if input.provider == .antigravity {",
-            expectedProviderIDs: ["antigravity", "mistral"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["antigravity@0", "mistral@6"],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/Menu/MenuCardView.swift",
-            anchor: "if input.provider == .codex, let codexProjection = input.codexProjection {",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "This exact shared renderer maps provider-owned presentation data into the generic UI model."),
+            expectedProviderIDs: ["antigravity", "codex", "mistral"],
+            expectedReferenceCount: 3,
+            expectedReferenceFingerprint: ["antigravity@0", "mistral@4", "codex@11"],
+            reason: "The card maps Antigravity quotas, Mistral balance and Codex rate lanes into shared metrics."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/Menu/MenuCardView.swift",
             anchor: "if input.provider != .codex, let weekly = snapshot.secondary {",
@@ -2372,18 +2366,11 @@ struct ProviderArchitectureGatekeeperTests {
             reason: "Claude, Codex, and Grok weekly resets use distinct confirmation evidence in the shared detector."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+LimitResetCelebration.swift",
-            anchor: "if input.provider == .codex, input.seriesName == .weekly {",
-            expectedProviderIDs: ["codex", "grok"],
-            expectedReferenceCount: 2,
-            expectedReferenceFingerprint: ["codex@0", "grok@6"],
-            reason: "Codex and Grok weekly confirmation require provider-specific boundary evidence."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBar/UsageStore/UsageStore+LimitResetCelebration.swift",
-            anchor: "snapshot.loginMethod(for: .codex)?",
-            expectedProviderIDs: ["codex"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["codex@0"],
-            reason: "Codex weekly confirmation compares its provider boundary and subscription tier."),
+            anchor: "if input.provider == .codex {",
+            expectedProviderIDs: ["antigravity", "codex", "grok"],
+            expectedReferenceCount: 4,
+            expectedReferenceFingerprint: ["codex@0", "antigravity@4", "grok@7", "codex@18"],
+            reason: "Weekly resets check provider-specific boundaries and the Codex subscription tier."),
         AllowedProviderConstruct(
             path: "Sources/CodexBar/UsageStore/UsageStore+LimitResetIdentity.swift",
             anchor: "if provider == .codex {",
@@ -3255,13 +3242,6 @@ struct ProviderArchitectureGatekeeperTests {
                 "cursor@24",
                 "cursor@28",
             ],
-            reason: "This exact shared provider integration dispatches a capability owned by the provider descriptor or adapter."),
-        AllowedProviderConstruct(
-            path: "Sources/CodexBarCore/Providers/ProviderCredentialAdapter.swift",
-            anchor: "} else if provider == .stepfun, self.config?.sanitizedRegion != nil {",
-            expectedProviderIDs: ["stepfun"],
-            expectedReferenceCount: 1,
-            expectedReferenceFingerprint: ["stepfun@0"],
             reason: "This exact shared provider integration dispatches a capability owned by the provider descriptor or adapter."),
         AllowedProviderConstruct(
             path: "Sources/CodexBarCore/Providers/ProviderDiagnosticExport.swift",

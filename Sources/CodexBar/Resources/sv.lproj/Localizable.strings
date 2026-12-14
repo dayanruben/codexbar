@@ -1988,6 +1988,7 @@
 "Current" = "Aktuell";
 "Refill" = "Påfyllning";
 "Monthly credits" = "Månatlig Krediter";
+"No cap" = "Ingen gräns";
 "Nous Portal cost summary is not available." = "Nous Portalkostnadsöversikt är inte tillgänglig.";
 "Rolling" = "Rullande";
 "Voices" = "Röster";
@@ -2659,6 +2660,10 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield begränsar antalet förfrågningar. Försök igen senare.";
 "Higgsfield request failed. Try refreshing later." = "Higgsfield-förfrågan misslyckades. Försök uppdatera senare.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield returnerade ett okänt svar. Uppdatera CodexBar och försök igen.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Visa Google AI Ultra-användning";
+"Monthly allowance" = "Månadskvot";
+"Google AI Ultra cost summary is not available." = "Kostnadsöversikten för Google AI Ultra är inte tillgänglig.";
 "cache_savings_title" = "Cachebesparing till API-listpriser";
 "cache_savings_help" = "Uppskattning för samma promptar som vanlig indata till API-listpriser, separat från abonnemangsavgifter. Okänd skrivtid använder entimmespriset. Förfrågningar utan pris eller API-pris undantas.";
 "cache_savings_ratio" = "Besparing / API-kostnad för samma förfrågningar: %@×.";
@@ -2673,6 +2678,8 @@
 "Weekly reset" = "Veckoåterställning";
 "G W" = "G v";
 "C/G W" = "C/G v";
+"G 5h" = "G 5t";
+"C/G 5h" = "C/G 5t";
 "Gemini weekly" = "Gemini per vecka";
 "Claude/GPT weekly" = "Claude/GPT per vecka";
 "Gemini 5-hour" = "Gemini 5 timmar";

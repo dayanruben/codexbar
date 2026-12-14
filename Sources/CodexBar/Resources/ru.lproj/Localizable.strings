@@ -1990,6 +1990,7 @@
 "Current" = "Текущий";
 "Refill" = "Пополнить";
 "Monthly credits" = "Ежемесячно Кредиты";
+"No cap" = "Без лимита";
 "Nous Portal cost summary is not available." = "Nous Сводная информация о стоимости портала недоступна.";
 "Rolling" = "Роллинг";
 "Voices" = "Голоса";
@@ -2661,6 +2662,10 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield ограничивает частоту запросов. Повторите попытку позже.";
 "Higgsfield request failed. Try refreshing later." = "Запрос к Higgsfield не выполнен. Попробуйте обновить позже.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Показывать использование Google AI Ultra";
+"Monthly allowance" = "Месячный лимит";
+"Google AI Ultra cost summary is not available." = "Сводка расходов Google AI Ultra недоступна.";
 "cache_savings_title" = "Экономия кеша по прайс-листу API";
 "cache_savings_help" = "Оценка тех же запросов как обычного ввода по прайс-листу API, отдельно от подписки. Для неизвестного срока записи кеша применяется часовой тариф. Запросы без цены или без тарифа API исключены.";
 "cache_savings_ratio" = "Экономия / стоимость API тех же запросов: %@×.";
@@ -2675,6 +2680,8 @@
 "Weekly reset" = "Еженедельный сброс";
 "G W" = "G Н";
 "C/G W" = "C/G Н";
+"G 5h" = "G 5ч";
+"C/G 5h" = "C/G 5ч";
 "Gemini weekly" = "Gemini за неделю";
 "Claude/GPT weekly" = "Claude/GPT за неделю";
 "Gemini 5-hour" = "Gemini за 5 часов";

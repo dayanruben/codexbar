@@ -1998,6 +1998,7 @@
 "Current" = "Current";
 "Refill" = "Refill";
 "Monthly credits" = "Monthly credits";
+"No cap" = "No cap";
 "Nous Portal cost summary is not available." = "Nous Portal cost summary is not available.";
 "Rolling" = "Rolling";
 "Voices" = "Voices";
@@ -2669,6 +2670,10 @@
 "Higgsfield is rate limiting requests. Try again later." = "Higgsfield is rate limiting requests. Try again later.";
 "Higgsfield request failed. Try refreshing later." = "Higgsfield request failed. Try refreshing later.";
 "Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield returned an unrecognized response. Update CodexBar and try again.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Show Google AI Ultra usage";
+"Monthly allowance" = "Monthly allowance";
+"Google AI Ultra cost summary is not available." = "Google AI Ultra cost summary is not available.";
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";
@@ -2683,6 +2688,8 @@
 "Weekly reset" = "Weekly reset";
 "G W" = "G W";
 "C/G W" = "C/G W";
+"G 5h" = "G 5h";
+"C/G 5h" = "C/G 5h";
 "Gemini weekly" = "Gemini weekly";
 "Claude/GPT weekly" = "Claude/GPT weekly";
 "Gemini 5-hour" = "Gemini 5-hour";

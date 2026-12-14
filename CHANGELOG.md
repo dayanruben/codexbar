@@ -9,6 +9,17 @@
 - Claude: show weekly Duet credit and expiry from Web usage as its own allowance, kept with its owning organization (#5470, #5199). Thanks @davisonio!
 - Meshy: new opt-in provider for account and team credit balances through the bundled plugin runtime (#5473, #5445). Thanks @ericli-meshy!
 - Muse Code: estimate local token spend at Meta's published API rates, honor shared custom-pricing overrides, and mark partial histories (#5477). Thanks @zichenzheng!
+- Higgsfield: new opt-in provider showing the selected workspace's remaining plan credits from your existing Higgsfield CLI login (#5475). Thanks @Perafan18!
+- Google AI Ultra: new opt-in provider showing the shared monthly coding-agent allowance and reset by running Hermes Agent's `hermes usage` command (#5514). Thanks @trendelkamp!
+
+### Changed
+
+- Performance: refresh weekly quota totals for large local histories with about 25% less CPU by reusing ordered usage events instead of copying and re-sorting them (#5500).
+- Performance: skip idle store updates when account lists, storage tracking or usage history have nothing to change, and simplify refresh decisions (#5494).
+- Spend dashboard: reuse the overview trend projection and group model rows once per provider when viewing provider details (#5492).
+- Performance: reuse decoded plugin approvals while the approvals file is unchanged, cutting approval-check CPU during plugin refreshes (#5518).
+- Performance: resolve each running process's executable name once when scanning for agent sessions and Pi history (#5519).
+- Performance: cut background cost-refresh work by skipping timestamp parsing for daily cost keys, reusing one Pi/OMP process scan per refresh, and only removing plan-history files that exist (#5559, #5562, #5563).
 
 ### Fixed
 
@@ -17,6 +28,24 @@
 - Antigravity: price Claude Sonnet 5.5 medium/high and Opus 5.5 high usage at base rates when no exact price exists (#5491, #5490). Thanks @metaxylen!
 - Gemini: choose the Google account slot for Gemini app usage, and stop showing a failed refresh after a successful update (#5488). Thanks @ker2xu!
 - Grok Build: identify local Tokscale history instead of dashboard data in `codexbar cost` and `/cost` (#5486). Thanks @vincent-peng!
+- Codex: Refresh and refresh-on-open now update every Codex account shown in Overview, keeping the selected account (#5471, #5459). Thanks @LaymanLab!
+- Codex: keep measured spend and tokens visible as lower bounds when fork parents are missing, including cached history and project totals (#5458). Thanks @zichenzheng!
+- Menu bar: stop drawing a percentage meter under balance-only providers in the switcher (#5471, #5451). Thanks @WiFi1226!
+- Plugins: show correctly directed pace markers on plugin usage bars from their window and reset metadata (#5471, #5452). Thanks @bdamokos!
+- Plugins: release expired cached values when a plugin writes new keys, so plugins that rotate cache keys no longer keep old values alive for the life of their runtime (#5495).
+- Antigravity: celebrate a weekly reset only once per reset time, so repeated usage dips no longer replay confetti and notifications (#5507, #5497). Thanks @alexph-dev!
+- Antigravity: keep enabled Gemini allowances visible at 100% remaining while the statusLine source keeps its idle-family filtering (#5469, #5414). Thanks @zhulijin1991!
+- Costs: keep shorter rolling totals and charts on their selected billing days, preserving partial data and signed adjustments (#5469, #5419). Thanks @AmrMohamad!
+- Widgets: keep dense cost-history bars visible with adaptive spacing and peak-preserving grouping (#5469, #5419). Thanks @AmrMohamad!
+- Xiaomi MiMo: follow the console's move to mimo.mi.com for balance and Token Plan requests and scope imported session cookies to it; replace any manual cookie header with one from the new console (#5501, #5502). Thanks @LeoLin990405!
+- Doubao: show login guidance when an arkcli SSO session expires instead of a truncated error (#5504, #5503). Thanks @LeoLin990405!
+- MiniMax: read `GroupID` from browser storage and JWTs and ignore group names and flags (#5511, #5510). Thanks @LeoLin990405!
+- StepFun: the CLI now uses the saved password for login and keeps manual Oasis-Tokens separate (#5509, #5508). Thanks @LeoLin990405!
+- Alibaba Token Plan: show the regional Bailian login command when a Personal/Solo CLI session expires (#5506, #5505). Thanks @LeoLin990405!
+- Alibaba Coding Plan: keep mainland China and International browser sessions separate and ignore lookalike cookie domains (#5513, #5512). Thanks @LeoLin990405!
+- Menu bar: fix provider-switching shortcuts sometimes needing several presses while the menu is open (#5524, #5219). Thanks @Zihao-Qi!
+- Antigravity: label the five-hour menu-bar chips "G 5h" and "C/G 5h" so Gemini and Claude/GPT five-hour quotas are distinguishable, matching the weekly chips (#5540). Thanks @ViaxCo!
+- Codex: show credits used this month with "No cap" on uncapped accounts, even when no balance or rate limits are available (#5550, #5111). Thanks @andretavare5!
 
 ## 0.87.0 — 2026-12-12
 

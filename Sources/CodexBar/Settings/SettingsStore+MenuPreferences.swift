@@ -100,12 +100,7 @@ enum CostSummaryOption: String, CaseIterable {
     case both
 
     var label: String {
-        switch self {
-        case .off: L("cost_summary_off")
-        case .inlineSummary: CostSummaryDisplayStyle.inlineSummary.label
-        case .costSubmenu: CostSummaryDisplayStyle.costSubmenu.label
-        case .both: CostSummaryDisplayStyle.both.label
-        }
+        CostSummaryDisplayStyle(rawValue: self.rawValue)?.label ?? L("cost_summary_off")
     }
 }
 
@@ -123,28 +118,13 @@ enum AgentSessionLabelStyle: String, CaseIterable {
     }
 
     func label(for session: AgentSession) -> String {
-        let project = session.projectName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let descriptive = session.sessionName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        switch self {
-        case .project:
-            return project?.nilIfEmpty ?? L("agent_session_unknown_project")
-        case .descriptive:
-            return descriptive?.nilIfEmpty ?? project?.nilIfEmpty ?? L("agent_session_unknown_project")
-        case .descriptiveAndProject:
-            guard let descriptive = descriptive?.nilIfEmpty else {
-                return project?.nilIfEmpty ?? L("agent_session_unknown_project")
-            }
-            guard let project = project?.nilIfEmpty,
-                  descriptive.caseInsensitiveCompare(project) != .orderedSame
-            else { return descriptive }
-            return "\(descriptive) · \(project)"
+        let project = SettingsStore.normalizedConfigField(session.projectName)
+        guard self != .project, let descriptive = SettingsStore.normalizedConfigField(session.sessionName) else {
+            return project ?? L("agent_session_unknown_project")
         }
-    }
-}
-
-extension String {
-    fileprivate var nilIfEmpty: String? {
-        self.isEmpty ? nil : self
+        guard self == .descriptiveAndProject, let project,
+              descriptive.caseInsensitiveCompare(project) != .orderedSame else { return descriptive }
+        return "\(descriptive) · \(project)"
     }
 }
 
@@ -157,15 +137,9 @@ extension SettingsStore {
             return self.menuBarHidesCritters ? .bars : .critters
         }
         set {
-            switch newValue {
-            case .critters:
-                self.menuBarShowsBrandIconWithPercent = false
-                self.menuBarHidesCritters = false
-            case .bars:
-                self.menuBarShowsBrandIconWithPercent = false
-                self.menuBarHidesCritters = true
-            case .iconAndPercent:
-                self.menuBarShowsBrandIconWithPercent = true
+            self.menuBarShowsBrandIconWithPercent = newValue == .iconAndPercent
+            if newValue != .iconAndPercent {
+                self.menuBarHidesCritters = newValue == .bars
             }
         }
     }
@@ -231,26 +205,13 @@ extension SettingsStore {
     var costSummaryOption: CostSummaryOption {
         get {
             guard self.costUsageEnabled else { return .off }
-            switch self.costSummaryDisplayStyle {
-            case .inlineSummary: return .inlineSummary
-            case .costSubmenu: return .costSubmenu
-            case .both: return .both
-            }
+            return CostSummaryOption(rawValue: self.costSummaryDisplayStyle.rawValue) ?? .both
         }
         set {
-            switch newValue {
-            case .off:
-                self.costUsageEnabled = false
-            case .inlineSummary:
-                self.costSummaryDisplayStyle = .inlineSummary
-                self.costUsageEnabled = true
-            case .costSubmenu:
-                self.costSummaryDisplayStyle = .costSubmenu
-                self.costUsageEnabled = true
-            case .both:
-                self.costSummaryDisplayStyle = .both
-                self.costUsageEnabled = true
+            if let style = CostSummaryDisplayStyle(rawValue: newValue.rawValue) {
+                self.costSummaryDisplayStyle = style
             }
+            self.costUsageEnabled = newValue != .off
         }
     }
 
@@ -269,27 +230,15 @@ extension SettingsStore {
         self.menuBarMetricCapabilities(for: provider).supports(.average)
     }
 
-    func menuBarMetricSupportsPrimaryAndSecondary(for provider: UsageProvider) -> Bool {
-        self.menuBarMetricCapabilities(for: provider).supports(.primaryAndSecondary)
-    }
-
-    func menuBarMetricSupportsTertiary(for provider: UsageProvider) -> Bool {
-        self.menuBarMetricCapabilities(for: provider).supports(.tertiary)
-    }
-
     func menuBarMetricSupportsTertiary(for provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
         let capabilities = self.menuBarMetricCapabilities(for: provider)
         guard capabilities.supports(.tertiary) else { return false }
         return !capabilities.tertiaryRequiresWindow || snapshot?.tertiary != nil
     }
 
-    func menuBarMetricSupportsExtraUsage(for provider: UsageProvider) -> Bool {
-        self.menuBarMetricCapabilities(for: provider).supports(.extraUsage)
-    }
-
     func menuBarMetricSupportsExtraUsage(for provider: UsageProvider, snapshot: UsageSnapshot?) -> Bool {
-        guard self.menuBarMetricSupportsExtraUsage(for: provider) else { return false }
-        guard let cost = snapshot?.providerCost else { return false }
+        guard self.menuBarMetricCapabilities(for: provider).supports(.extraUsage),
+              let cost = snapshot?.providerCost else { return false }
         return cost.limit > 0
     }
 

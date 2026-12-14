@@ -669,7 +669,7 @@ extension UsageMenuCardView.Model {
             return L("Limits not available")
         }
 
-        if input.snapshot == nil, !input.isRefreshing, input.lastError == nil {
+        if input.snapshot == nil, input.uncappedMonthlyCreditsUsed == nil, !input.isRefreshing, input.lastError == nil {
             return self.hasLocalCodexTokenUsage(input) ? nil : L("No usage yet")
         }
 
@@ -802,7 +802,7 @@ extension UsageMenuCardView.Model {
             return true
         }
         guard input.showOptionalCreditsAndExtraUsage else { return false }
-        return input.credits?.codexCreditLimit != nil
+        return input.credits?.codexCreditLimit != nil || input.uncappedMonthlyCreditsUsed != nil
     }
 
     private static func rateLimitsUnavailable(input: Input, lastError: String? = nil) -> Bool {
@@ -907,7 +907,8 @@ extension UsageMenuCardView.Model {
                 snapshot: snapshot,
                 input: input,
                 percentStyle: percentStyle)
-            guard !input.showsAllUsageLanes else { return metrics }
+            // The documented CLI reports enabled allowances; passive statusLine keeps compact idle filtering.
+            guard !input.showsAllUsageLanes, input.sourceLabel != "cli" else { return metrics }
             let idleIDs = AntigravityQuotaFamilyVisibility.idleWindowIDs(in: snapshot)
             return idleIDs.isEmpty ? metrics : metrics.filter { !idleIDs.contains($0.id) }
         }

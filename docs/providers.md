@@ -8,7 +8,7 @@ read_when:
 
 # Providers
 
-CodexBar currently registers 118 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
+CodexBar currently registers 119 provider IDs. Some companies expose multiple surfaces, such as Codex vs OpenAI API or
 OpenCode vs OpenCode Go, because the auth source and quota shape differ.
 
 ## Fetch strategies (current)
@@ -201,6 +201,7 @@ Additional providers, generated from each provider's documentation:
 | [Morse](morse.md) | API key for the account's credit balance, or a limited key's remaining spend and limit. |
 | [Meshy](meshy.md) | API key for available account or shared team credits from the official balance endpoint. |
 | [Higgsfield](higgsfield.md) | Higgsfield CLI session for the selected workspace’s remaining credits and plan. |
+| [Google AI Ultra](googleaiultra.md) | Shared monthly coding-agent allowance and reset from the signed-in Hermes Agent CLI. |
 
 <!-- End generated provider additions -->
 
@@ -530,7 +531,7 @@ provider-specific cookie validation, endpoints, login detection, and error trans
 
 ## Xiaomi MiMo
 - Dedicated Token Plan API keys read quota from the selected mainland China or Singapore endpoint on macOS and Linux.
-- Browser cookies from automatic import or manual `Cookie:` header for `platform.xiaomimimo.com` balance and token-plan endpoints.
+- Browser cookies from automatic import or manual `Cookie:` header for `mimo.mi.com` balance and token-plan endpoints.
 - Optional testing override via `MIMO_API_URL`; overrides must be HTTPS or bare hosts normalized to HTTPS, and invalid
   overrides fail closed instead of falling back to local MiMo usage accounting.
 - Local MiMo token accounting is available only when the opt-in cache file exists.
